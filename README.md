@@ -10,6 +10,11 @@ extra is installed on the lab PCs.
 
 It is meant for labs where the PCs get their address by DHCP and have no usable DNS names.
 
+![Veyon Master with three rooms and ten computers listed by the scan](docs/veyon-master.png)
+
+*Veyon Master with the list filled by the scan. These are simulated PCs with drawn test screens;
+LAB2-PC04 has been switched off.*
+
 ## Requirements
 
 - Teacher PC: Ubuntu 24.04 (amd64) with the `veyon` package from the
@@ -41,6 +46,8 @@ It is meant for labs where the PCs get their address by DHCP and have no usable 
 In Veyon Configurator, page **Network scan**: address ranges, room for other computer names and
 *Scan now*. How often Master scans: page **General**, *Network object directory*, update interval
 (default 60 s).
+
+![The Network scan page of Veyon Configurator after a test scan](docs/configurator-network-scan.png)
 
 ## Security
 
