@@ -20,6 +20,19 @@
 IMPLEMENT_CONFIG_PROXY(NetworkScanConfiguration)
 
 
+namespace
+{
+// what it takes to change Veyon's settings for all users
+#ifdef Q_OS_WIN
+const auto NeededRights = QStringLiteral("administrator rights");
+const auto HowToRun = QStringLiteral("as administrator");
+#else
+const auto NeededRights = QStringLiteral("sudo");
+const auto HowToRun = QStringLiteral("with sudo");
+#endif
+}
+
+
 // Veyon 4.11.5 and later only load a plugin that says which Veyon version it was built for
 extern "C" Q_DECL_EXPORT const char* veyonPluginBuildVersion()
 {
@@ -34,8 +47,8 @@ NetworkScanPlugin::NetworkScanPlugin( QObject* parent ) :
 		{ QStringLiteral("scan"), tr( "Scan now and show what was found [address ranges]" ) },
 		{ QStringLiteral("list"), tr( "Show the computers Veyon Master has found so far" ) },
 		{ QStringLiteral("forget"), tr( "Remove a computer from that list <name|all>" ) },
-		{ QStringLiteral("enable"), tr( "Let Veyon Master use the network scan (needs sudo)" ) },
-		{ QStringLiteral("disable"), tr( "Go back to the built-in computer list (needs sudo)" ) },
+		{ QStringLiteral("enable"), tr( "Let Veyon Master use the network scan (needs %1)" ).arg( NeededRights ) },
+		{ QStringLiteral("disable"), tr( "Go back to the built-in computer list (needs %1)" ).arg( NeededRights ) },
 	} )
 {
 }
@@ -232,7 +245,7 @@ CommandLinePluginInterface::RunResult NetworkScanPlugin::useDirectory( Plugin::U
 	Configuration::LocalStore store( Configuration::LocalStore::Scope::System );
 	if( store.isWritable() == false )
 	{
-		CommandLineIO::error( tr( "The Veyon configuration is not writable, run this command with sudo." ) );
+		CommandLineIO::error( tr( "The Veyon configuration is not writable, run this command %1." ).arg( HowToRun ) );
 		return CommandLinePluginInterface::Failed;
 	}
 

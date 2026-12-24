@@ -1,17 +1,31 @@
 # Veyon "Network scan" add-on, built against the Veyon that is installed on this computer.
-# Use ./build.sh, which downloads the matching Veyon sources for their headers.
+# Use ./build.sh (Linux) or build.ps1 (Windows): they download the matching Veyon sources for their headers.
 cmake_minimum_required(VERSION 3.18)
-project(veyon-network-scan VERSION 1.0 LANGUAGES CXX)
+project(veyon-network-scan VERSION 1.1 LANGUAGES CXX)
 
 set(VEYON_SOURCE_DIR "" CACHE PATH "Veyon source tree matching the installed Veyon version")
 set(VEYON_VERSION "" CACHE STRING "Version of the installed Veyon, e.g. 4.11.4")
-set(VEYON_LIBRARY_DIR "/usr/lib/x86_64-linux-gnu/veyon" CACHE PATH "Directory with libveyon-core.so and the plugins")
 
 if(NOT EXISTS "${VEYON_SOURCE_DIR}/core/src/VeyonCore.h")
 	message(FATAL_ERROR "Set VEYON_SOURCE_DIR to the Veyon sources (see build.sh)")
 endif()
 
-find_library(VEYON_CORE_LIBRARY veyon-core PATHS "${VEYON_LIBRARY_DIR}" NO_DEFAULT_PATH REQUIRED)
+if(WIN32)
+	# Veyon comes without an import library, so the add-on is linked against the DLL itself
+	set(VEYON_CORE_LIBRARY "" CACHE FILEPATH "veyon-core.dll of the installed Veyon")
+	if(NOT EXISTS "${VEYON_CORE_LIBRARY}")
+		message(FATAL_ERROR "Set VEYON_CORE_LIBRARY to veyon-core.dll of the installed Veyon (see build.ps1)")
+	endif()
+	get_filename_component(veyon_dir "${VEYON_CORE_LIBRARY}" DIRECTORY)
+	set(VEYON_LIBRARY_DIR "${veyon_dir}/plugins")
+	set(VEYON_PLUGIN_DIR "plugins")
+	set(VEYON_TRANSLATIONS_DIR "translations")
+else()
+	set(VEYON_LIBRARY_DIR "/usr/lib/x86_64-linux-gnu/veyon" CACHE PATH "Directory with libveyon-core.so and the plugins")
+	find_library(VEYON_CORE_LIBRARY veyon-core PATHS "${VEYON_LIBRARY_DIR}" NO_DEFAULT_PATH REQUIRED)
+	set(VEYON_PLUGIN_DIR "../lib/x86_64-linux-gnu/veyon")
+	set(VEYON_TRANSLATIONS_DIR "../share/veyon/translations")
+endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Core Concurrent Gui Widgets Network)
 find_package(Qca-qt6 REQUIRED)	# Veyon's headers include it
@@ -22,13 +36,12 @@ set(VERSION_STRING "${VEYON_VERSION}")
 string(REGEX REPLACE "^([0-9]+)\\..*" "\\1" VERSION_MAJOR "${VEYON_VERSION}")
 string(REGEX REPLACE "^[0-9]+\\.([0-9]+).*" "\\1" VERSION_MINOR "${VEYON_VERSION}")
 string(REGEX REPLACE "^[0-9]+\\.[0-9]+\\.([0-9]+).*" "\\1" VERSION_PATCH "${VEYON_VERSION}")
-set(VEYON_PLUGIN_DIR "../lib/x86_64-linux-gnu/veyon")
-set(VEYON_TRANSLATIONS_DIR "../share/veyon/translations")
 configure_file("${VEYON_SOURCE_DIR}/core/src/veyonconfig.h.in" "${CMAKE_CURRENT_BINARY_DIR}/veyonconfig.h")
 
 add_library(networkscan MODULE
 	src/AddressRanges.cpp
 	src/HostStore.cpp
+	src/MacAddress.cpp
 	src/NetworkScanConfigurationPage.cpp
 	src/NetworkScanConfigurationPage.h
 	src/NetworkScanDirectory.cpp
@@ -70,5 +83,12 @@ target_link_libraries(networkscan PRIVATE
 	Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Widgets Qt6::Network
 	qca-qt6
 	)
+
+if(WIN32)
+	# as Veyon builds its own plugins for Windows
+	target_compile_definitions(networkscan PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0602)
+	target_compile_options(networkscan PRIVATE -Wno-attributes)
+	target_link_libraries(networkscan PRIVATE iphlpapi)	# ARP table
+endif()
 
 install(TARGETS networkscan LIBRARY DESTINATION "${VEYON_LIBRARY_DIR}")

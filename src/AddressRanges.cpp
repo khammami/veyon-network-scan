@@ -113,17 +113,33 @@ bool parseToken( const QString& token, Range& range )
 	return true;
 }
 
-bool isVirtualInterface( const QString& name )
+// adapters of virtual machines, containers and VPNs: the lab PCs are not behind them
+bool isVirtualInterface( const QNetworkInterface& networkInterface )
 {
+#ifdef Q_OS_WIN
+	// parts of the names Windows shows under "Network Connections"
+	static const QStringList parts{
+		QStringLiteral("vEthernet"), QStringLiteral("VMware"), QStringLiteral("VirtualBox"),
+		QStringLiteral("Tailscale"), QStringLiteral("ZeroTier"), QStringLiteral("WireGuard"),
+		QStringLiteral("Bluetooth")
+	};
+	const auto name = networkInterface.humanReadableName();
+
+	return networkInterface.type() == QNetworkInterface::Virtual ||
+			std::any_of( parts.begin(), parts.end(),
+						 [&name]( const QString& part ) { return name.contains( part, Qt::CaseInsensitive ); } );
+#else
 	static const QStringList prefixes{
 		QStringLiteral("docker"), QStringLiteral("br-"), QStringLiteral("virbr"), QStringLiteral("veth"),
 		QStringLiteral("vmnet"), QStringLiteral("vboxnet"), QStringLiteral("tun"), QStringLiteral("tap"),
 		QStringLiteral("wg"), QStringLiteral("tailscale"), QStringLiteral("zt"), QStringLiteral("lxc"),
 		QStringLiteral("lxd"), QStringLiteral("cni"), QStringLiteral("podman")
 	};
+	const auto name = networkInterface.name();
 
 	return std::any_of( prefixes.begin(), prefixes.end(),
 						[&name]( const QString& prefix ) { return name.startsWith( prefix ); } );
+#endif
 }
 
 }
@@ -138,19 +154,19 @@ static QList<QPair<quint32, int>> automaticSubnets()
 	QList<QPair<quint32, int>> subnets;
 
 	const auto interfaces = QNetworkInterface::allInterfaces();
-	for( const auto& interface : interfaces )
+	for( const auto& networkInterface : interfaces )
 	{
-		const auto flags = interface.flags();
+		const auto flags = networkInterface.flags();
 		if( flags.testFlag( QNetworkInterface::IsUp ) == false ||
 			flags.testFlag( QNetworkInterface::IsRunning ) == false ||
 			flags.testFlag( QNetworkInterface::IsLoopBack ) ||
 			flags.testFlag( QNetworkInterface::IsPointToPoint ) ||
-			isVirtualInterface( interface.name() ) )
+			isVirtualInterface( networkInterface ) )
 		{
 			continue;
 		}
 
-		const auto entries = interface.addressEntries();
+		const auto entries = networkInterface.addressEntries();
 		for( const auto& entry : entries )
 		{
 			if( entry.ip().protocol() != QAbstractSocket::IPv4Protocol || entry.ip().isLinkLocal() )
@@ -192,6 +208,7 @@ Targets resolve( const QString& specification )
 {
 	Targets targets;
 	QList<Range> ranges;
+	QSet<quint32> listedByThemselves;	// these may be this computer
 
 	const auto tokens = specification.split( QRegularExpression( QStringLiteral("[,;\\s]+") ), Qt::SkipEmptyParts );
 	for( const auto& token : tokens )
@@ -204,6 +221,10 @@ Targets resolve( const QString& specification )
 		}
 		ranges.append( range );
 		targets.ranges.append( token );
+		if( token.contains( QLatin1Char('/') ) == false && token.contains( QLatin1Char('-') ) == false )
+		{
+			listedByThemselves.insert( range.first );
+		}
 	}
 
 	if( tokens.isEmpty() )
@@ -249,7 +270,8 @@ Targets resolve( const QString& specification )
 			seen.insert( address );
 
 			const QHostAddress hostAddress( address );
-			if( hostAddress.isLoopback() == false && ownAddresses.contains( hostAddress ) == false )
+			if( listedByThemselves.contains( address ) ||
+				( hostAddress.isLoopback() == false && ownAddresses.contains( hostAddress ) == false ) )
 			{
 				targets.addresses.append( hostAddress );
 			}

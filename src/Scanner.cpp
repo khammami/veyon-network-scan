@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include <QCoreApplication>
-#include <QFile>
 #include <QNetworkProxy>
 #include <QTcpSocket>
 #include <QTimer>
 #include <QUuid>
 
 #include "Computer.h"
+#include "MacAddress.h"
 #include "Scanner.h"
 #include "VeyonConfiguration.h"
 
@@ -219,29 +219,3 @@ void Scanner::checkFinished()
 	}
 }
 
-
-
-// only known for computers in the same network segment
-QString Scanner::macAddressOf( const QHostAddress& address )
-{
-	QFile arpTable( QStringLiteral("/proc/net/arp") );
-	if( arpTable.open( QFile::ReadOnly ) == false )
-	{
-		return {};
-	}
-
-	const auto ipAddress = address.toString().toLatin1();
-	const auto lines = arpTable.readAll().split( '\n' );
-
-	for( const auto& line : lines )
-	{
-		const auto columns = line.simplified().split( ' ' );
-		if( columns.size() >= 4 && columns.at( 0 ) == ipAddress &&
-			columns.at( 3 ) != QByteArrayLiteral("00:00:00:00:00:00") )
-		{
-			return QString::fromLatin1( columns.at( 3 ) ).toUpper();
-		}
-	}
-
-	return {};
-}
