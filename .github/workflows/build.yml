@@ -1,0 +1,74 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Veyon ${{ matrix.veyon }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # one entry per supported Veyon version, with the SHA-256 of its Ubuntu 24.04 package
+          - veyon: 4.11.4
+            sha256: c604ac465da02d116e8ed50f1dea11af65b6cd9ed7bdcbc06176ec68172e5d46
+          - veyon: 4.11.7
+            sha256: 7b72d72c9fb56acc57275f0a47fcb59c14b605f12eedff88abc4079712e0ed81
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
+        run: grep -q "^project(veyon-network-scan VERSION ${GITHUB_REF_NAME#v} " CMakeLists.txt
+
+      - name: Install Veyon ${{ matrix.veyon }}
+        env:
+          VEYON: ${{ matrix.veyon }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          package="veyon_$VEYON.0-ubuntu.24.04_amd64.deb"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$package" \
+            "https://github.com/veyon/veyon/releases/download/v$VEYON/$package"
+          echo "$SHA256  $RUNNER_TEMP/$package" | sha256sum -c
+          sudo apt-get update
+          sudo apt-get install -y "$RUNNER_TEMP/$package" xvfb xauth
+
+      - name: Build the add-on
+        run: ./build.sh
+
+      - name: Find a Veyon Server and read its name
+        run: sudo CI=true tests/smoke.sh veyon-network-scan_*.deb
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: veyon-network-scan-veyon${{ matrix.veyon }}
+          path: '*.deb'
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" ./*.deb --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "Install the .deb that matches your Veyon version (\`dpkg -l veyon\`), see the README. So far tested in simulated labs only, not yet on real Windows PCs."
