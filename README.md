@@ -21,7 +21,7 @@ It is meant for labs where the PCs get their address by DHCP and have no usable 
 
 1. Check your Veyon version: `dpkg -l veyon`
 2. Download the `.deb` made for that version from
-   [Releases](https://github.com/khammami/veyon-network-scan/releases).
+   [Releases](https://github.com/khammami/veyon-network-scan/releases), or [build it](#build).
 3. `sudo apt install ./veyon-network-scan_*.deb`
 4. By default the teacher PC's own subnet is scanned. For other ranges:
    `sudo veyon-cli config set NetworkScan/Subnets "192.168.1.0/24 192.168.2.10-40"`
@@ -80,7 +80,8 @@ runs [tests/smoke.sh](tests/smoke.sh): a real Veyon Server on a second network a
 found and named.
 
 - **New Veyon version:** add it, with the SHA-256 of its package, to the list in the workflow.
-- **New release:** set the version in `CMakeLists.txt`, then push the matching tag, such as `v1.1`.
+- **New release:** set the version in `CMakeLists.txt`, then publish a release on GitHub (or push a
+  tag) with the matching name, such as `v1.1`. The workflow attaches the `.deb` files to it.
 
 ## If something is wrong
 

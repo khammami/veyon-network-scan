@@ -65,10 +65,15 @@ jobs:
         with:
           merge-multiple: true
 
-      - name: Create the release
+      # works for a pushed tag and for a release published on the GitHub web page
+      - name: Attach the packages to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" ./*.deb --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes "Install the .deb that matches your Veyon version (\`dpkg -l veyon\`), see the README. So far tested in simulated labs only, not yet on real Windows PCs."
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" ./*.deb --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" ./*.deb --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes "Install the .deb that matches your Veyon version (\`dpkg -l veyon\`), see the README. So far tested in simulated labs only, not yet on real Windows PCs."
+          fi
