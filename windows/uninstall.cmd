@@ -24,10 +24,20 @@ rem if Veyon Master uses the network scan, go back to the built-in computer list
 
 sc query VeyonService | findstr /c:"RUNNING" >nul && set "RESTART=1"
 if defined RESTART net stop VeyonService >nul
-del "%ADDON%"
+set "TRIES=0"
+:trydelete
+del "%ADDON%" >nul 2>&1
+rem Veyon's processes take a moment to end after the service has stopped
+if exist "%ADDON%" if %TRIES% lss 15 (
+	set /a TRIES+=1
+	ping -n 2 127.0.0.1 >nul
+	goto trydelete
+)
 if defined RESTART net start VeyonService >nul
 if exist "%ADDON%" (
 	echo Could not delete the add-on. Close Veyon Master and Veyon Configurator, then try again.
+	echo Programs which have it open:
+	tasklist /m networkscan.dll
 	goto failed
 )
 echo Removed.

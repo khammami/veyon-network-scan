@@ -32,11 +32,21 @@ if exist "%ADDON%" (
 	sc query VeyonService | findstr /c:"RUNNING" >nul && set "RESTART=1"
 )
 if defined RESTART net stop VeyonService >nul
-copy /y "%~dp0networkscan.dll" "%ADDON%" >nul
+set "TRIES=0"
+:trycopy
+copy /y "%~dp0networkscan.dll" "%ADDON%" >nul 2>&1
 set "COPIED=%errorlevel%"
+rem Veyon's processes take a moment to end after the service has stopped
+if not "%COPIED%"=="0" if %TRIES% lss 15 (
+	set /a TRIES+=1
+	ping -n 2 127.0.0.1 >nul
+	goto trycopy
+)
 if defined RESTART net start VeyonService >nul
 if not "%COPIED%"=="0" (
 	echo Could not copy the add-on. Close Veyon Master and Veyon Configurator, then try again.
+	echo Programs which have it open:
+	tasklist /m networkscan.dll
 	goto failed
 )
 

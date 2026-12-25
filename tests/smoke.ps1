@@ -28,7 +28,9 @@ function Invoke-Cli {
 
 function Stop-Veyon {
 	Stop-Service VeyonService -Force -ErrorAction SilentlyContinue
-	Get-Process veyon-server, veyon-master, veyon-worker -ErrorAction SilentlyContinue | Stop-Process -Force
+	$processes = @(Get-Process veyon-server, veyon-master, veyon-worker -ErrorAction SilentlyContinue)
+	$processes | Stop-Process -Force
+	$processes | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
 }
 
 $package = Join-Path ([IO.Path]::GetTempPath()) 'veyon-network-scan-package'
@@ -97,6 +99,9 @@ try {
 	Write-Host 'PASSED'
 }
 catch {
+	Write-Host '--- Veyon processes, and who has the add-on open'
+	Get-Process veyon* -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, SessionId | Out-Host
+	tasklist /m networkscan.dll | Out-Host
 	Write-Host '--- Veyon logs'
 	Get-ChildItem $env:TEMP, "$env:SystemRoot\Temp" -Filter 'Veyon*.log' -ErrorAction SilentlyContinue | ForEach-Object {
 		Write-Host "--- $($_.FullName)"
