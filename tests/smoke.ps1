@@ -28,9 +28,15 @@ function Invoke-Cli {
 
 function Stop-Veyon {
 	Stop-Service VeyonService -Force -ErrorAction SilentlyContinue
-	$processes = @(Get-Process veyon-server, veyon-master, veyon-worker -ErrorAction SilentlyContinue)
-	$processes | Stop-Process -Force
-	$processes | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+	# The processes of a stopped service take a moment to end, and ending one which is already on its
+	# way out can fail with "Access is denied". What counts is that they are all gone in the end.
+	for ($i = 0; ; $i++) {
+		$processes = @(Get-Process veyon-server, veyon-master, veyon-worker -ErrorAction SilentlyContinue)
+		if (-not $processes) { return }
+		if ($i -eq 30) { throw "Veyon is still running: $($processes.ProcessName -join ', ')" }
+		$processes | Stop-Process -Force -ErrorAction SilentlyContinue
+		Start-Sleep 1
+	}
 }
 
 $package = Join-Path ([IO.Path]::GetTempPath()) 'veyon-network-scan-package'
