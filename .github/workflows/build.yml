@@ -11,18 +11,26 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Veyon ${{ matrix.veyon }}
-    runs-on: ubuntu-24.04
+  linux:
+    name: Ubuntu ${{ matrix.ubuntu }}, Veyon ${{ matrix.veyon }}
+    runs-on: ubuntu-${{ matrix.ubuntu }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # one entry per supported Veyon version, with the SHA-256 of its Ubuntu 24.04 package
-          - veyon: 4.11.4
+          # one entry per supported system and Veyon version, with the SHA-256 of that Veyon package
+          - ubuntu: '24.04'
+            veyon: 4.11.4
             sha256: c604ac465da02d116e8ed50f1dea11af65b6cd9ed7bdcbc06176ec68172e5d46
-          - veyon: 4.11.7
+          - ubuntu: '24.04'
+            veyon: 4.11.7
             sha256: 7b72d72c9fb56acc57275f0a47fcb59c14b605f12eedff88abc4079712e0ed81
+          - ubuntu: '26.04'
+            veyon: 4.11.4
+            sha256: f9a3ddcb58a6fea67fd2490bffe51b4f3f88a100a9e48685b1b86e4f4a7a5183
+          - ubuntu: '26.04'
+            veyon: 4.11.7
+            sha256: 9db9789299a6aa9d166e6d231e40dc424389ac3c265b045c1d90bb66781a4e11
     steps:
       - uses: actions/checkout@v7
 
@@ -32,10 +40,11 @@ jobs:
 
       - name: Install Veyon ${{ matrix.veyon }}
         env:
+          UBUNTU: ${{ matrix.ubuntu }}
           VEYON: ${{ matrix.veyon }}
           SHA256: ${{ matrix.sha256 }}
         run: |
-          package="veyon_$VEYON.0-ubuntu.24.04_amd64.deb"
+          package="veyon_$VEYON.0-ubuntu.${UBUNTU}_amd64.deb"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/$package" \
             "https://github.com/veyon/veyon/releases/download/v$VEYON/$package"
           echo "$SHA256  $RUNNER_TEMP/$package" | sha256sum -c
@@ -50,13 +59,82 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: veyon-network-scan-veyon${{ matrix.veyon }}
+          name: veyon-network-scan-ubuntu${{ matrix.ubuntu }}-veyon${{ matrix.veyon }}
           path: '*.deb'
           if-no-files-found: error
 
+  # GitHub has no Windows 10 or 11 runners: Windows Server 2022 and 2025 are their server editions
+  windows:
+    name: Windows package, Veyon ${{ matrix.veyon }}
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # one entry per supported Veyon version, with the SHA-256 of its win64 installer
+          - veyon: 4.11.4
+            sha256: bb428d1779a4e54055c8439c069e824904377ddc2e76b5e273cabd9d867f43ed
+          - veyon: 4.11.7
+            sha256: 653643383c565395277c09a290b1a51863fb40d99b9ae316e2c4817b89d5114b
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: grep -q "^project(veyon-network-scan VERSION ${GITHUB_REF_NAME#v} " CMakeLists.txt
+
+      - name: Install Veyon ${{ matrix.veyon }}
+        shell: pwsh
+        run: tests/install-veyon.ps1 -Version ${{ matrix.veyon }} -Sha256 ${{ matrix.sha256 }}
+
+      - name: Build the add-on
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Check the MAC address lookup against Windows
+        shell: pwsh
+        run: tests/mac-address.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: veyon-network-scan-windows-veyon${{ matrix.veyon }}
+          path: '*.zip'
+          if-no-files-found: error
+
+  # the .zip as a user gets it, installed on a machine which has Veyon but no build tools of ours
+  windows-test:
+    name: ${{ matrix.os }}, Veyon ${{ matrix.veyon }}
+    needs: windows
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        veyon: [4.11.4, 4.11.7]
+        include:
+          - veyon: 4.11.4
+            sha256: bb428d1779a4e54055c8439c069e824904377ddc2e76b5e273cabd9d867f43ed
+          - veyon: 4.11.7
+            sha256: 653643383c565395277c09a290b1a51863fb40d99b9ae316e2c4817b89d5114b
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: veyon-network-scan-windows-veyon${{ matrix.veyon }}
+
+      - name: Install Veyon ${{ matrix.veyon }}
+        shell: pwsh
+        run: tests/install-veyon.ps1 -Version ${{ matrix.veyon }} -Sha256 ${{ matrix.sha256 }}
+
+      - name: Install the add-on and find this PC with it
+        shell: pwsh
+        run: tests/smoke.ps1 -Zip (Get-ChildItem *.zip).FullName
+
   release:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [linux, windows, windows-test]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -72,8 +150,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" ./*.deb --clobber
+            gh release upload "$GITHUB_REF_NAME" ./*.deb ./*.zip --clobber
           else
-            gh release create "$GITHUB_REF_NAME" ./*.deb --verify-tag --title "$GITHUB_REF_NAME" \
-              --notes "Install the .deb that matches your Veyon version (\`dpkg -l veyon\`), see the README. So far tested in simulated labs only, not yet on real Windows PCs."
+            gh release create "$GITHUB_REF_NAME" ./*.deb ./*.zip --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes "Pick the file for your system and Veyon version: a .deb for Ubuntu 24.04 or 26.04, a .zip for Windows 10 or 11, see the README. So far tested on test machines only, not yet in a real lab."
           fi

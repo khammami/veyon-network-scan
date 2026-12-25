@@ -1,0 +1,2 @@
+# batch files need Windows line endings wherever the repository is checked out
+*.cmd text eol=crlf

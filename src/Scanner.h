@@ -78,8 +78,6 @@ private:
 	void finishQuery( const QHostAddress& address, Status status, const QString& hostName = {} );
 	void checkFinished();
 
-	static QString macAddressOf( const QHostAddress& address );
-
 	Lookup m_lookup;
 	QList<QHostAddress> m_probeQueue;
 	QList<QHostAddress> m_queryQueue;
