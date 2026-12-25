@@ -22,6 +22,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $qcaVersion = '2.3.12'		# the one Veyon ships
+# aqtinstall 3.3.0 does not find Qt 6.11 and later yet: use a fixed commit of its development branch
+$aqtCommit = '4c759852b1108cc801d8e24979136b895b5155d4'
 
 function Invoke-Tool([string] $Program, [string[]] $Arguments) {
 	& $Program @Arguments
@@ -54,7 +56,7 @@ if (-not (Test-Path $python)) {
 	Invoke-Tool $launcher.Source @('-m', 'venv', $venv)
 }
 Invoke-Tool $python @('-m', 'pip', 'install', '--quiet', '--disable-pip-version-check',
-	'aqtinstall==3.3.0', 'cmake==3.31.*', 'ninja==1.13.*')
+	"git+https://github.com/miurahr/aqtinstall.git@$aqtCommit", 'cmake==3.31.*', 'ninja==1.13.*')
 
 $qtRoot = Join-Path $WorkDir 'Qt'
 $qt = Join-Path $qtRoot "$qtVersion\mingw_64"
@@ -62,7 +64,7 @@ $mingw = Join-Path $qtRoot 'Tools\mingw1310_64'
 if (-not (Test-Path (Join-Path $qt 'lib\cmake\Qt6Core5Compat'))) {
 	Write-Host "Downloading Qt $qtVersion..."
 	Invoke-Tool $python @('-m', 'aqt', 'install-qt', 'windows', 'desktop', $qtVersion, 'win64_mingw',
-		'--modules', 'qt5compat', '--outputdir', $qtRoot)
+		'--archives', 'qtbase', '--modules', 'qt5compat', '--outputdir', $qtRoot)
 }
 if (-not (Test-Path (Join-Path $mingw 'bin\g++.exe'))) {
 	Write-Host 'Downloading the MinGW compiler...'
