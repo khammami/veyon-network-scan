@@ -139,7 +139,8 @@ Every change is built and tested automatically:
   address has to be found and named.
 - **Windows Server 2022 and 2025:** the `.zip` is installed with `install.cmd`; a Veyon Server on the
   same machine has to be found by the command line and by Veyon Master, then `uninstall.cmd` has to
-  remove the add-on. GitHub has no Windows 10 or 11 machines.
+  remove the add-on. The MAC address lookup is compared with what Windows itself shows. GitHub has no
+  Windows 10 or 11 machines.
 
 Also tried by hand, in simulations on Ubuntu 24.04: virtual PCs, each with its own network address
 and a real Veyon Server, watched from a real Veyon Master.

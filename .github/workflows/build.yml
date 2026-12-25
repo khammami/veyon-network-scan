@@ -92,6 +92,10 @@ jobs:
         shell: pwsh
         run: ./build.ps1
 
+      - name: Check the MAC address lookup against Windows
+        shell: pwsh
+        run: tests/mac-address.ps1
+
       - uses: actions/upload-artifact@v7
         with:
           name: veyon-network-scan-windows-veyon${{ matrix.veyon }}

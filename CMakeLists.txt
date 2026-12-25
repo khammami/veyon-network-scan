@@ -91,4 +91,12 @@ if(WIN32)
 	target_link_libraries(networkscan PRIVATE iphlpapi)	# ARP table
 endif()
 
+# the MAC address lookup on its own, built on request only: see tests/mac-address.ps1
+add_executable(mac-address EXCLUDE_FROM_ALL tests/mac-address.cpp src/MacAddress.cpp)
+target_include_directories(mac-address PRIVATE src)
+target_link_libraries(mac-address PRIVATE Qt6::Core Qt6::Network)
+if(WIN32)
+	target_link_libraries(mac-address PRIVATE iphlpapi)
+endif()
+
 install(TARGETS networkscan LIBRARY DESTINATION "${VEYON_LIBRARY_DIR}")
